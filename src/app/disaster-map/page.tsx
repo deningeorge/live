@@ -194,7 +194,7 @@ useEffect(() => {
         by <strong>Denin George</strong>
       </div>
 
-// @ts-ignore
+
 <MapContainer
   center={[20, 0]}
   zoom={2}
@@ -204,8 +204,7 @@ useEffect(() => {
 
 
         <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution="© OpenStreetMap"
+        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
         />
         
         {/* Earthquakes */}

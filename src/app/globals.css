@@ -24,3 +24,40 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Festival marker styles for Leaflet divIcon emojis */
+.festival-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  pointer-events: auto;
+}
+
+.festival-marker > div {
+  /* ensure emoji is rendered crisply and centered */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+
+/* Simple bounce animation (fallback if Tailwind's animate-bounce isn't available) */
+@keyframes festival-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.festival-marker.animate-bounce {
+  animation: festival-bounce 1.2s ease-in-out infinite;
+}
+
+/* Make sure map tooltips/popups appear above markers */
+.leaflet-container .leaflet-marker-icon {
+  z-index: 1000;
+}

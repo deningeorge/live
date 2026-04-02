@@ -29,8 +29,8 @@ export default function TimeLightMap() {
   const [cityTimes, setCityTimes] = useState<any[]>([]);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [nightPolygon, setNightPolygon] = useState<any[]>([]);
+  const [mounted, setMounted] = useState(false);
 
-  // Major cities with time zones
   const cities = [
     { name: "New York", lat: 40.7128, lon: -74.0060, timezone: "America/New_York" },
     { name: "London", lat: 51.5074, lon: -0.1278, timezone: "Europe/London" },
@@ -65,10 +65,10 @@ export default function TimeLightMap() {
   ];
 
   useEffect(() => {
+    setMounted(true);
     fetchCityTimes();
     calculateNightRegion();
 
-    // Update every minute
     const interval = setInterval(() => {
       setCurrentTime(new Date());
       fetchCityTimes();
@@ -83,14 +83,12 @@ export default function TimeLightMap() {
 
     for (const city of cities) {
       try {
-        // Fetch sunrise/sunset data
         const response = await fetch(
           `https://api.sunrise-sunset.org/json?lat=${city.lat}&lng=${city.lon}&formatted=0`
         );
         const data = await response.json();
 
-        // Get local time for the city
-        const localTime = new Date().toLocaleString("en-US", { 
+        const localTime = new Date().toLocaleString("en-US", {
           timeZone: city.timezone,
           hour: '2-digit',
           minute: '2-digit',
@@ -100,21 +98,19 @@ export default function TimeLightMap() {
         const sunrise = new Date(data.results.sunrise);
         const sunset = new Date(data.results.sunset);
         const now = new Date();
-
-        // Determine if it's day or night
         const isDaytime = now >= sunrise && now <= sunset;
 
         times.push({
           name: city.name,
           coordinates: [city.lat, city.lon],
           localTime: localTime,
-          sunrise: sunrise.toLocaleTimeString("en-US", { 
+          sunrise: sunrise.toLocaleTimeString("en-US", {
             timeZone: city.timezone,
             hour: '2-digit',
             minute: '2-digit',
             hour12: true
           }),
-          sunset: sunset.toLocaleTimeString("en-US", { 
+          sunset: sunset.toLocaleTimeString("en-US", {
             timeZone: city.timezone,
             hour: '2-digit',
             minute: '2-digit',
@@ -133,74 +129,66 @@ export default function TimeLightMap() {
     setCityTimes(times);
   };
 
-  // Calculate the day/night terminator line more accurately
-const calculateNightRegion = () => {
-  const now = new Date();
-  const dayOfYear = Math.floor(
-    (now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000
-  );
+  const calculateNightRegion = () => {
+    const now = new Date();
+    const dayOfYear = Math.floor(
+      (now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000
+    );
 
-  // Fractional year (radians)
-  const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (now.getUTCHours() - 12) / 24);
+    const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (now.getUTCHours() - 12) / 24);
 
-  // More accurate solar declination (radians)
-  const decl =
-    0.006918 -
-    0.399912 * Math.cos(gamma) +
-    0.070257 * Math.sin(gamma) -
-    0.006758 * Math.cos(2 * gamma) +
-    0.000907 * Math.sin(2 * gamma) -
-    0.002697 * Math.cos(3 * gamma) +
-    0.00148 * Math.sin(3 * gamma);
+    const decl =
+      0.006918 -
+      0.399912 * Math.cos(gamma) +
+      0.070257 * Math.sin(gamma) -
+      0.006758 * Math.cos(2 * gamma) +
+      0.000907 * Math.sin(2 * gamma) -
+      0.002697 * Math.cos(3 * gamma) +
+      0.00148 * Math.sin(3 * gamma);
 
-  // Equation of time (minutes)
-  const eqTime =
-    229.18 *
-    (0.000075 +
-      0.001868 * Math.cos(gamma) -
-      0.032077 * Math.sin(gamma) -
-      0.014615 * Math.cos(2 * gamma) -
-      0.040849 * Math.sin(2 * gamma));
+    const eqTime =
+      229.18 *
+      (0.000075 +
+        0.001868 * Math.cos(gamma) -
+        0.032077 * Math.sin(gamma) -
+        0.014615 * Math.cos(2 * gamma) -
+        0.040849 * Math.sin(2 * gamma));
 
-  // Subsolar longitude (degrees)
-  const timeOffset = eqTime + 4 * 0; // at Greenwich (lon = 0)
-  const tst = now.getUTCHours() * 60 + now.getUTCMinutes() + timeOffset; // true solar time
-  const subsolarLon = ((180 - (tst / 4)) % 360) - 180; // range [-180,180]
+    const tst = now.getUTCHours() * 60 + now.getUTCMinutes() + eqTime;
+    const subsolarLon = ((180 - (tst / 4)) % 360) - 180;
 
-  // Subsolar latitude (degrees)
-  const subsolarLat = (decl * 180) / Math.PI;
+    const points: [number, number][] = [];
+    for (let lon = -180; lon <= 180; lon += 2) {
+      const lonDiff = (lon - subsolarLon) * (Math.PI / 180);
+      const lat = Math.atan(-Math.cos(lonDiff) / Math.tan(decl)) * (180 / Math.PI);
+      if (!isNaN(lat) && isFinite(lat)) points.push([lat, lon]);
+    }
 
-  // Calculate terminator line points
-  const points: [number, number][] = [];
-  for (let lon = -180; lon <= 180; lon += 2) {
-    // Calculate latitude of terminator at this longitude
-    const lonDiff = (lon - subsolarLon) * (Math.PI / 180);
-    const lat =
-      Math.atan(-Math.cos(lonDiff) / Math.tan(decl)) * (180 / Math.PI);
+    const fillLat = decl > 0 ? 90 : -90;
 
-    if (!isNaN(lat) && isFinite(lat)) points.push([lat, lon]);
-  }
+    const nightArea: [number, number][] = [
+      [fillLat, -180],
+      ...points,
+      [points[points.length - 1][0], 180],
+      [fillLat, 180],
+    ];
 
-  // Create polygon for night region (dark side)
-  const nightArea: [number, number][] = [
-    ...points,
-    [points[points.length - 1][0], 180],
-    [-90, 180],
-    [-90, -180],
-    [points[0][0], -180],
-  ];
-
-  setNightPolygon(nightArea);
-};
-
+    setNightPolygon(nightArea);
+  };
 
   const getMarkerColor = (isDaytime: boolean) => {
-    return isDaytime ? "#fbbf24" : "#1e3a8a"; // Yellow for day, dark blue for night
+    return isDaytime ? "#fbbf24" : "#1e3a8a";
   };
 
   const getTimeIcon = (isDaytime: boolean) => {
     return isDaytime ? "☀️" : "🌙";
   };
+
+  if (!mounted) return (
+    <div className="w-screen h-screen bg-gray-900 flex items-center justify-center text-white text-xl">
+      Loading Map...
+    </div>
+  );
 
   return (
     <main className="w-screen h-screen relative">
@@ -243,10 +231,10 @@ const calculateNightRegion = () => {
           </div>
         </div>
         <div className="mt-3 pt-3 border-t text-xs">
-  <div><strong>Debug Info:</strong></div>
-  <div>UTC: {currentTime.getUTCHours()}:{currentTime.getUTCMinutes()}</div>
-  <div>Night polygon points: {nightPolygon.length}</div>
-</div>
+          <div><strong>Debug Info:</strong></div>
+          <div>UTC: {currentTime.getUTCHours()}:{currentTime.getUTCMinutes()}</div>
+          <div>Night polygon points: {nightPolygon.length}</div>
+        </div>
       </div>
 
       {/* Stats Panel */}
@@ -282,7 +270,6 @@ const calculateNightRegion = () => {
           attribution="© OpenStreetMap"
         />
 
-        {/* Night Region Overlay */}
         {nightPolygon.length > 0 && (
           <Polygon
             positions={nightPolygon}
@@ -296,7 +283,6 @@ const calculateNightRegion = () => {
           />
         )}
 
-        {/* City Markers */}
         {cityTimes.map((city, idx) => {
           const color = getMarkerColor(city.isDaytime);
           return (
